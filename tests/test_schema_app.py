@@ -82,3 +82,18 @@ def test_copilot_page_answers_question():
     at.run()
     at.chat_input[0].set_value("방문 우선순위를 추천해줘").run()
     assert not at.exception and len(at.chat_message) == 2
+
+
+def test_bids_page_with_no_matching_rows():
+    """회귀: 검색·필터 결과가 0건이면 '종료일시' 열(문자열 + 추정 표시) 계산이 pandas 3 에서
+    TypeError(str 과 bool 을 더할 수 없음)로 화면 전체가 깨지던 문제."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "views/bids.py"), default_timeout=90)
+    at.session_state["user"] = User(1, "dev@local", "dev", "admin")
+    at.run()
+    search = next(t for t in at.text_input if t.label == "공고명 · 기관명 검색")
+    search.set_value("존재하지않는공고명zzz").run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("0건" in c.value for c in at.caption)
+

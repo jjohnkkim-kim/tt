@@ -76,7 +76,9 @@ view = pd.DataFrame({      # 폰에서도 중요한 것(공고명·단계·기�
                                            + (" (검토 필요)" if r["match_level"] == "LOW" else ""), axis=1) if products else "",
     "의약품 분류": df["product_tags"].map(tag_text) if "product_tags" in df else "",
     "기관명": df["hospital"],
-    "종료일시": date_str(df["deadline"], "%Y-%m-%d %H:%M") + df["deadline_estimated"].map(lambda e: " (추정)" if e else ""),
+    # .astype(str): 결과가 0건이면 map 결과가 빈 bool 열이 되어 pandas 3 에서 'str + bool' TypeError 가 나므로 문자열로 고정
+    "종료일시": date_str(df["deadline"], "%Y-%m-%d %H:%M")
+              + df["deadline_estimated"].map(lambda e: " (추정)" if (not pd.isna(e) and bool(e)) else "").astype(str),
     "개찰일시": date_str(df["open_at"], "%Y-%m-%d %H:%M"),
     "D-day": (df["deadline"].dt.normalize() - pd.Timestamp(today)).dt.days.map(
         lambda d: "" if pd.isna(d) else (f"D-{int(d)}" if d >= 0 else f"D+{int(-d)}")),         # D-5 = 5일 남음, D+30 = 30일 지남
