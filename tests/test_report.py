@@ -122,6 +122,45 @@ def test_bid_times_from_raw_and_estimated_deadline(demo_repo):
     assert bool(b.loc["T2", "deadline_estimated"]) and not bool(b.loc["T1", "deadline_estimated"])
 
 
+def test_local_addresses_are_not_recipients():
+    """dev@local · *.local 은 메일 서버가 없는 개발용 주소 — 반송되므로 수신자에서 뺀다."""
+    assert recipient_addresses({"email": "dev@local", "personal_email": "me@gmail.com"}) == ["me@gmail.com"]
+    assert recipient_addresses({"email": "Dev@Local", "personal_email": "qa@staging.local"}) == []
+    assert recipient_addresses({"email": " a@b.com ", "personal_email": None}) == ["a@b.com"]
+    assert recipient_addresses({"email": "a@b.com", "personal_email": "A@B.com"}) == ["a@b.com"]
+
+
+def test_send_daily_reports_skips_local_addresses(repo, monkeypatch):
+    import hbr.reports.mailer as m
+
+    sent: list[str] = []
+    monkeypatch.setattr(m, "send_email", lambda settings, to, subject, html, text="": sent.append(to) or "sent")
+    dev = repo.ensure_user("dev@local", "개발", "admin")
+    repo.update("users", {"personal_email": "qa@staging.local"}, [("id", "eq", dev["id"])])
+    repo.ensure_user("s@x.com", "영업", "sales")
+    stats = send_daily_reports(repo, get_settings(), TODAY, briefing=False)
+    assert sent == ["s@x.com"]                                   # 개발용 주소로는 발송 시도 자체를 하지 않는다
+    assert stats == {"sent": 1, "failed": 0, "skipped": 0}
+    assert not [r for r in repo.rows("email_reports") if r["recipient"].endswith("local")]
+
+
+def test_alert_dispatch_skips_local_addresses(demo_repo, monkeypatch):
+    import hbr.alerts_dispatch as d
+    from hbr.analytics.alerts import generate_alerts
+
+    sent: list[str] = []
+    monkeypatch.setattr(d, "send_email", lambda settings, to, subject, html, text="": sent.append(to) or "sent")
+    dev = demo_repo.ensure_user("dev@local", "개발", "admin")
+    demo_repo.update("users", {"personal_email": "qa@staging.local"}, [("id", "eq", dev["id"])])
+    demo_repo.insert("subscriptions", [{"user_id": dev["id"], "hospital_id": None, "alert_types": None}])
+    real = demo_repo.ensure_user("s@x.com", "영업", "sales")
+    demo_repo.insert("subscriptions", [{"user_id": real["id"], "hospital_id": None, "alert_types": None}])
+    generate_alerts(demo_repo, TODAY)
+    res = d.dispatch(demo_repo, get_settings())
+    assert res["alerts"] > 0 and res["failed"] == 0
+    assert sent == ["s@x.com"] and res["emails"] == 1                # 같은 알림을 받는 실제 주소 1개만 발송
+
+
 def test_closing_section_sorted_by_deadline(demo_repo):
     rows = build_for_user(demo_repo, None, TODAY, briefing=False)["closing"]
     ddays = [r["dday"] for r in rows if not r["watched"]]
