@@ -55,12 +55,23 @@ def send_email(settings: Settings, to: str, subject: str, html: str, text: str =
     raise MailError(str(last))
 
 
+def _is_local_address(addr: str) -> bool:
+    """내부 개발용 주소(dev@local, *.local) — 메일 서버가 없다. 보내면 매일 반송된다."""
+    domain = addr.rsplit("@", 1)[-1]
+    return domain == "local" or domain.endswith(".local")
+
+
 def recipient_addresses(user: dict) -> list[str]:
-    """회사 메일 + 개인 메일 (중복 제거)."""
+    """회사 메일 + 개인 메일 (중복 제거, 배달되지 않는 내부 주소는 제외)."""
     out: list[str] = []
     for a in (user.get("email"), user.get("personal_email")):
-        if a and a.lower() not in out:
-            out.append(a.lower())
+        addr = (a or "").strip().lower()
+        if not addr or "@" not in addr or addr in out:
+            continue
+        if _is_local_address(addr):
+            log.debug("내부 주소로는 보내지 않음: %s", addr)
+            continue
+        out.append(addr)
     return out
 
 

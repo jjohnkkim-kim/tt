@@ -26,7 +26,9 @@ OPERATIONS = {
     "awards": ("getDataSetOpnStdScsbidInfo", ("opengBgnDt", "opengEndDt"), "%Y%m%d%H%M"),
     "contracts": ("getDataSetOpnStdCntrctInfo", ("cntrctCnclsBgnDate", "cntrctCnclsEndDate"), "%Y%m%d"),
 }
-WINDOW_DAYS = {"bids": 7, "awards": 1, "contracts": 7}   # 낙찰 API 는 조회기간 1일 초과 시 '입력범위값 초과'(07)
+# 조회기간은 API 당 최대 1일. 입찰·낙찰·계약 모두 1일을 넘기면 '입력범위값 초과'(07) 로 실패한다.
+# (date_windows 가 하루 단위 구간으로 쪼개므로 기간이 길어도 요청 수만 늘어난다)
+WINDOW_DAYS = {"bids": 1, "awards": 1, "contracts": 1}
 # 낙찰은 업무구분코드(bsnsDivCd)가 필수: 1 물품, 2 외자, 3 공사, 5 용역.
 # 의약품은 물품(+외자)이고, 공사는 하루 6만 건 넘게 올라와 매우 느리므로 기본은 "1,2" (AWARD_DIVISIONS 로 변경)
 DEFAULT_AWARD_DIVISIONS = "1,2"

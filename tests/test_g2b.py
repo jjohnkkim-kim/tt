@@ -58,18 +58,36 @@ class FakeSession:
         return R()
 
 
-def test_fetch_paginates_and_splits_windows():
+def test_fetch_paginates():
     from datetime import date
 
     sess = FakeSession([ok([{"n": 1}, {"n": 2}], total=3), ok([{"n": 3}], total=3)])
     c = G2BClient("abc%2Bdef", "http://api/x", rows_per_page=2, session=sess)
     assert c.service_key == "abc+def"          # Encoding 키 입력 시 이중 인코딩 방지
-    out = list(c.fetch("bids", date(2026, 10, 1), date(2026, 10, 3)))
+    out = list(c.fetch("bids", date(2026, 10, 1), date(2026, 10, 1)))     # 조회기간 1일 = 요청 창 1개
     assert [o["n"] for o in out] == [1, 2, 3]
     url, params = sess.calls[0]
     assert url.endswith("getDataSetOpnStdBidPblancInfo")
-    assert params["bidNtceBgnDt"] == "202610010000" and params["bidNtceEndDt"] == "202610032359"
+    assert params["bidNtceBgnDt"] == "202610010000" and params["bidNtceEndDt"] == "202610012359"
     assert [c[1]["pageNo"] for c in sess.calls] == [1, 2]
+
+
+def test_all_datasets_query_one_day_at_a_time():
+    """조달청 API 는 조회기간이 1일을 넘으면 '입력범위값 초과(07)' 로 실패한다 — 입찰·계약도 낙찰과 같이 하루 단위로 나눈다."""
+    from datetime import date
+
+    from hbr.collectors.g2b import WINDOW_DAYS
+
+    assert WINDOW_DAYS == {"bids": 1, "awards": 1, "contracts": 1}
+    cases = [("bids", "bidNtceBgnDt", "bidNtceEndDt",
+              ["202610010000", "202610020000", "202610030000"]),
+             ("contracts", "cntrctCnclsBgnDate", "cntrctCnclsEndDate",
+              ["20261001", "20261002", "20261003"])]
+    for dataset, p_from, p_to, expected in cases:
+        sess = FakeSession([ok([])])
+        list(G2BClient("k", "http://api/x", session=sess).fetch(dataset, date(2026, 10, 1), date(2026, 10, 3)))
+        assert [p[p_from] for _, p in sess.calls] == expected
+        assert all(p[p_from][:8] == p[p_to][:8] for _, p in sess.calls)      # 시작일·종료일이 같은 날 (조회기간 1일)
 
 
 def test_contract_dates_are_yyyymmdd():
